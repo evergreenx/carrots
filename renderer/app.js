@@ -1,13 +1,31 @@
 import { handleIncoming, request, on } from './ipc.js'
 import { REQ, PUSH } from './protocol.js'
-import { getState, setEntries } from './state.js'
+import { getState, setEntries, setDeviceName } from './state.js'
+import { mountWelcome } from './screens/welcome.js'
 import { mountStash } from './screens/stash.js'
+import { mountInvite } from './screens/invite.js'
+import { mountJoin } from './screens/join.js'
 import { toast } from './components/toast.js'
 
 const bridge = window.bridge
 const decoder = new TextDecoder('utf-8')
+const app = document.getElementById('app')
 
-async function boot() {
+const screens = {
+  welcome: mountWelcome,
+  stash: mountStash,
+  invite: mountInvite,
+  join: mountJoin
+}
+
+let unmount = null
+
+function go (name) {
+  if (unmount) unmount()
+  unmount = screens[name](app, { go }) || null
+}
+
+async function boot () {
   on(PUSH.ENTRIES_CHANGED, ({ entries }) => {
     const { deviceName, entries: current } = getState()
     const known = new Set(current.map((e) => e.key))
@@ -17,10 +35,15 @@ async function boot() {
     setEntries(entries, { markNew: true })
   })
 
-  const app = document.getElementById('app')
   try {
-    setEntries(await request(REQ.OPEN, { deviceName: getState().deviceName }))
-    mountStash(app)
+    const profile = await request(REQ.GET_PROFILE)
+    setDeviceName(profile.deviceName)
+    if (profile.hasStash) {
+      setEntries(await request(REQ.OPEN))
+      go('stash')
+    } else {
+      go('welcome')
+    }
   } catch (err) {
     app.textContent = err.message
   }

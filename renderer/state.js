@@ -2,22 +2,11 @@
 const state = {
   entries: [],
   freshKeys: new Set(),
-  deviceName: loadDeviceName()
+  deviceName: ''
 }
 const subscribers = new Set()
 
-function loadDeviceName () {
-  try {
-    let name = localStorage.getItem('deviceName')
-    if (!name) {
-      name = `Device ${Math.random().toString(36).slice(2, 6)}`
-      localStorage.setItem('deviceName', name)
-    }
-    return name
-  } catch {
-    return 'This device'
-  }
-}
+export const setDeviceName = (name) => { state.deviceName = name }
 
 export const getState = () => state
 
