@@ -93,6 +93,8 @@ class Vault {
     return this.pass.remove(key)
   }
 
+  
+
   // Invites: Autopass never expires them, so the vault enforces the 10 minutes itself.
   async createInvite (hooks) {
     await this.cancelInvite()
@@ -133,9 +135,9 @@ class Vault {
   }
 
   async #countWriters () {
-    let count = 0
-    for await (const writer of this.pass.listWriters()) count++
-    return count
+    const writers = []
+    for await (const writer of this.pass.listWriters()) writers.push(writer)
+    return writers.length
   }
 
   static async join (dir, invite, deviceName, timeoutMs = JOIN_TIMEOUT_MS) {

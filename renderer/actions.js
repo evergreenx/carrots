@@ -52,11 +52,15 @@ export const downloadFile = (entry) =>
     URL.revokeObjectURL(link.href)
   })
 
-function toBase64 (file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(reader.result.split(',')[1])
-    reader.onerror = () => reject(new Error("Couldn't read that file."))
-    reader.readAsDataURL(file)
-  })
+async function toBase64 (file) {
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    let binary = ''
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+    }
+    return btoa(binary)
+  } catch {
+    throw new Error("Couldn't read that file.")
+  }
 }
