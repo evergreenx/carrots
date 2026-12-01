@@ -1,3 +1,6 @@
+import { handleIncoming, request, on } from './ipc.js'
+import { REQ, PUSH } from './protocol.js'
+
 const bridge = window.bridge
 const decoder = new TextDecoder('utf-8')
 
@@ -28,12 +31,24 @@ function onWorkerUpdaterEvent(name) {
   if (name === 'updated') showUpdateReady()
 }
 
+// pocket-drop: temporary checkpoint, replaced by the stash screen in stage 2
+async function boot() {
+  on(PUSH.ENTRIES_CHANGED, ({ entries }) => console.log('entries changed', entries.length))
+  try {
+    console.log('opened', await request(REQ.OPEN, { deviceName: 'dev-test' }))
+    await request(REQ.ADD_NOTE, { title: 'hello ' + new Date().toISOString() })
+    console.log('after add', await request(REQ.LIST))
+  } catch (err) {
+    console.error('boot failed', err)
+  }
+}
+
 const workers = {
   main: '/workers/main.js'
 }
 
 bridge.startWorker(workers.main)
-let sentHello = false
+let workerReady = false
 
 const offWorkerStdout = bridge.onWorkerStdout(workers.main, (data) => {
   console.log('worker stdout', '[', workers.main, ']:', decoder.decode(data))
@@ -45,12 +60,14 @@ const offWorkerStderr = bridge.onWorkerStderr(workers.main, (data) => {
 
 const offWorkerIpc = bridge.onWorkerIPC(workers.main, (data) => {
   const message = decoder.decode(data)
+  if (handleIncoming(message)) return // pocket-drop: JSON replies and pushes
+
   console.log('worker ipc', '[', workers.main, ']:', message)
   onWorkerUpdaterEvent(message)
 
-  if (!sentHello) {
-    sentHello = true
-    bridge.writeWorkerIPC(workers.main, 'Hello from renderer')
+  if (!workerReady) {
+    workerReady = true
+    boot()
   }
 })
 
