@@ -8,9 +8,10 @@ const FramedStream = require('framed-stream')
 const path = require('bare-path')
 const dir = require('bare-storage')
 const { isBareKit } = require('which-runtime')
-const b4a = require('b4a') // pocket-drop
-const { Vault, VaultError } = require('./vault') // pocket-drop
-const { REQ, PUSH } = require('./protocol') // pocket-drop
+const b4a = require('b4a')
+const { Vault, VaultError } = require('./vault')
+const { REQ, PUSH } = require('./protocol')
+const profile = require('./profile')
 
 // mobile doesn't have the executable path (argv[0])
 // and the worker entry path (argv[1]) in the workers argv‘s
@@ -51,29 +52,65 @@ pear.updater.on('updating', () => pipe.write('updating'))
 pear.updater.on('updated', () => pipe.write('updated'))
 pear.on('minver-required', () => pipe.write('minver-required')) // for mobile store update notification
 
-// pocket-drop: stash requests from the renderer ------------------------------
+// Carrots: stash requests from the renderer ----------------------------------
 
 let vault = null
 const send = (msg) => pipe.write(JSON.stringify(msg))
+
+const storageDir = () => updaterConfig.dir
+const stashPath = () => path.join(updaterConfig.dir, 'autopass')
 
 function requireVault () {
   if (!vault) throw new VaultError('NOT_OPEN', 'Your stash is still opening. Try again.')
   return vault
 }
 
+async function openVault (deviceName) {
+  if (vault) await vault.close()
+  vault = new Vault(stashPath(), deviceName)
+  await vault.open()
+  vault.onChange((entries) => send({ type: PUSH.ENTRIES_CHANGED, entries }))
+}
+
 const handlers = {
-  [REQ.OPEN]: async ({ deviceName }) => {
-    if (vault) await vault.close()
-    vault = new Vault(path.join(updaterConfig.dir, 'autopass'), deviceName)
-    await vault.open()
-    vault.onChange((entries) => send({ type: PUSH.ENTRIES_CHANGED, entries }))
+  [REQ.GET_PROFILE]: () => profile.ensure(storageDir()),
+
+  [REQ.CREATE_STASH]: async () => {
+    const { deviceName } = profile.ensure(storageDir())
+    await openVault(deviceName)
+    profile.markHasStash(storageDir())
     return vault.list()
   },
+
+  [REQ.OPEN]: async () => {
+    const { deviceName } = profile.ensure(storageDir())
+    await openVault(deviceName)
+    return vault.list()
+  },
+
   [REQ.LIST]: () => requireVault().list(),
   [REQ.ADD_NOTE]: ({ title, body }) => requireVault().addNote(title, body),
   [REQ.ADD_FILE]: ({ filename, b64 }) => requireVault().addFile(filename, b4a.from(b64, 'base64')),
   [REQ.GET_FILE]: async ({ key }) => b4a.toString(await requireVault().getFile(key), 'base64'),
-  [REQ.REMOVE]: ({ key }) => requireVault().remove(key)
+  [REQ.REMOVE]: ({ key }) => requireVault().remove(key),
+
+  [REQ.CREATE_INVITE]: () =>
+    requireVault().createInvite({
+      onJoined: () => send({ type: PUSH.INVITE_JOINED }),
+      onExpired: () => send({ type: PUSH.INVITE_EXPIRED })
+    }),
+
+  [REQ.CANCEL_INVITE]: () => requireVault().cancelInvite(),
+
+  [REQ.JOIN]: async ({ invite }) => {
+    if (!invite || !invite.trim()) throw new VaultError('EMPTY', 'Paste an invite first.')
+    const { deviceName } = profile.ensure(storageDir())
+    if (vault) await vault.close()
+    vault = await Vault.join(stashPath(), invite.trim(), deviceName)
+    vault.onChange((entries) => send({ type: PUSH.ENTRIES_CHANGED, entries }))
+    profile.markHasStash(storageDir())
+    return vault.list()
+  }
 }
 
 async function handleRequest (raw) {
@@ -105,7 +142,7 @@ async function handleRequest (raw) {
 // ----------------------------------------------------------------------------
 
 goodbye(async () => {
-  if (vault) await vault.close() // pocket-drop
+  if (vault) await vault.close()
   await swarm.destroy()
   await pear.close()
   await store.close()
@@ -113,7 +150,7 @@ goodbye(async () => {
 
 pipe.on('data', async (data) => {
   const message = data.toString()
-  if (message.startsWith('{')) return handleRequest(message) // pocket-drop
+  if (message.startsWith('{')) return handleRequest(message)
 
   if (message !== 'pear:applyUpdate') {
     pipe.write('unknown-message ' + message)

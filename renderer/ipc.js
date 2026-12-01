@@ -21,6 +21,7 @@ export function handleIncoming (text) {
 }
 
 export const on = (type, cb) => pushHandlers.set(type, cb)
+export const off = (type) => pushHandlers.delete(type)
 
 export function request (type, payload, timeoutMs = 15000) {
   return new Promise((resolve, reject) => {

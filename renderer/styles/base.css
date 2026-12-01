@@ -33,3 +33,5 @@ input {
 }
 
 #v, #update-btn { font-size: 12px; color: var(--text-3); }
+
+[hidden] { display: none !important; }

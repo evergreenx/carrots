@@ -1,8 +1,10 @@
-// workers/vault.js
 const Autopass = require('autopass')
 const Corestore = require('corestore')
-const b4a = require('b4a')
 const { encode, decode, makeKey, MAX_FILE_BYTES } = require('./entries')
+
+const INVITE_TTL_MS = 10 * 60 * 1000
+const WRITER_POLL_MS = 1500
+const JOIN_TIMEOUT_MS = 30000
 
 class VaultError extends Error {
   constructor (code, message) {
@@ -18,13 +20,19 @@ class Vault {
     this.store = null
     this.pass = null
     this.listeners = new Set()
-    this.timer = null
+    this.changeTimer = null
+    this.expiryTimer = null
+    this.joinPoll = null
   }
 
   async open () {
     this.store = new Corestore(this.dir)
     this.pass = new Autopass(this.store)
     await this.pass.ready()
+    this.#watch()
+  }
+
+  #watch () {
     this.pass.on('update', () => this.#scheduleChange())
   }
 
@@ -34,8 +42,8 @@ class Vault {
   }
 
   #scheduleChange () {
-    clearTimeout(this.timer)
-    this.timer = setTimeout(async () => {
+    clearTimeout(this.changeTimer)
+    this.changeTimer = setTimeout(async () => {
       try {
         const entries = await this.list()
         for (const cb of this.listeners) cb(entries)
@@ -85,8 +93,83 @@ class Vault {
     return this.pass.remove(key)
   }
 
+  // Invites: Autopass never expires them, so the vault enforces the 10 minutes itself.
+  async createInvite (hooks) {
+    await this.cancelInvite()
+    const baseline = await this.#countWriters()
+    const invite = await this.pass.createInvite()
+    const expiresAt = Date.now() + INVITE_TTL_MS
+
+    this.expiryTimer = setTimeout(async () => {
+      await this.cancelInvite()
+      hooks.onExpired()
+    }, INVITE_TTL_MS)
+
+    // Autopass emits nothing when a device pairs, so watch the writers list instead.
+    this.joinPoll = setInterval(async () => {
+      try {
+        if ((await this.#countWriters()) > baseline) {
+          await this.cancelInvite()
+          hooks.onJoined()
+        }
+      } catch (err) {
+        console.error('writer poll failed', err)
+      }
+    }, WRITER_POLL_MS)
+
+    return { invite, expiresAt }
+  }
+
+  async cancelInvite () {
+    clearTimeout(this.expiryTimer)
+    clearInterval(this.joinPoll)
+    this.expiryTimer = null
+    this.joinPoll = null
+    try {
+      await this.pass.deleteInvite()
+    } catch (err) {
+      console.error('deleteInvite failed', err)
+    }
+  }
+
+  async #countWriters () {
+    let count = 0
+    for await (const writer of this.pass.listWriters()) count++
+    return count
+  }
+
+  static async join (dir, invite, deviceName, timeoutMs = JOIN_TIMEOUT_MS) {
+    const store = new Corestore(dir)
+    const pair = Autopass.pair(store, invite, { name: deviceName })
+    let timer
+    const timeout = new Promise((resolve, reject) => {
+      timer = setTimeout(
+        () => reject(new VaultError('JOIN_TIMEOUT', "Couldn't reach your other device. Check the invite and try again.")),
+        timeoutMs
+      )
+    })
+    try {
+      const pass = await Promise.race([pair.finished(), timeout])
+      await pass.ready()
+      const vault = new Vault(dir, deviceName)
+      vault.store = store
+      vault.pass = pass
+      vault.#watch()
+      return vault
+    } catch (err) {
+      await pair.close().catch(() => {})
+      await store.close().catch(() => {})
+      if (err instanceof VaultError) throw err
+      throw new VaultError('JOIN_FAILED', "That invite didn't work. Check it and try again.")
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
   async close () {
-    clearTimeout(this.timer)
+    clearTimeout(this.changeTimer)
+    clearTimeout(this.expiryTimer)
+    clearInterval(this.joinPoll)
     if (this.pass) await this.pass.close()
     if (this.store) await this.store.close()
   }

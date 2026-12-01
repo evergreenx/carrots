@@ -30,3 +30,8 @@
   80% { transform: rotate(4deg); }
   100% { transform: rotate(0); }
 }
+
+@keyframes pulse { 50% { opacity: 0.4; } }
+@keyframes shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+
+.field--shake { animation: shake 0.4s; border-color: var(--bad); }

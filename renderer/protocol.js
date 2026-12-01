@@ -1,5 +1,6 @@
-// renderer/protocol.js  (ESM copy, keep in sync with the worker's)
 export const REQ = {
+  GET_PROFILE: 'profile:get',
+  CREATE_STASH: 'stash:create',
   OPEN: 'vault:open',
   LIST: 'entries:list',
   ADD_NOTE: 'entries:add-note',
@@ -10,4 +11,8 @@ export const REQ = {
   CANCEL_INVITE: 'invite:cancel',
   JOIN: 'invite:join'
 }
-export const PUSH = { ENTRIES_CHANGED: 'entries:changed' }
+export const PUSH = {
+  ENTRIES_CHANGED: 'entries:changed',
+  INVITE_JOINED: 'invite:joined',
+  INVITE_EXPIRED: 'invite:expired'
+}
