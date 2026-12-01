@@ -15,3 +15,18 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+
+.logo--grow { transform-origin: 32px 60px; animation: grow 1.8s ease-in-out infinite; }
+.logo--grow .logo__leaves { transform-origin: 32px 22px; animation: sway 1.8s ease-in-out infinite; }
+
+@keyframes grow {
+  0% { transform: translateY(16px) scaleY(0.6); opacity: 0; }
+  40%, 100% { transform: none; opacity: 1; }
+}
+@keyframes sway {
+  0%, 40% { transform: rotate(0); }
+  60% { transform: rotate(-5deg); }
+  80% { transform: rotate(4deg); }
+  100% { transform: rotate(0); }
+}

@@ -81,3 +81,14 @@
   box-shadow: 0 0 0 1px var(--line);
 }
 .toast--error { background: var(--bad-bg); color: var(--bad); }
+
+
+.splash {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--s-3);
+  height: 100%;
+  color: var(--text-2);
+}
+.brand { display: flex; align-items: center; gap: var(--s-2); }
