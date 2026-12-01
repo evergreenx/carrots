@@ -1,0 +1,50 @@
+/* renderer/styles/tokens.css */
+:root {
+  --bg: #f6f5f1;
+  --surface: #ffffff;
+  --surface-2: #f1efe9;
+  --text: #1a1a18;
+  --text-2: #5f5e5a;
+  --text-3: #8a8880;
+  --line: rgba(0, 0, 0, 0.1);
+  --line-strong: rgba(0, 0, 0, 0.22);
+  --accent: #2f6fd0;
+  --accent-bg: #e6f1fb;
+  --ok: #1d9e75;
+  --ok-bg: #e3f4ec;
+  --bad: #d04a3a;
+  --bad-bg: #fbeae7;
+
+  --r-sm: 8px;
+  --r-md: 12px;
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+
+  --font: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: ui-monospace, Consolas, monospace;
+  --dur: 0.18s;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161615;
+    --surface: #1e1e1c;
+    --surface-2: #272725;
+    --text: #f1efe8;
+    --text-2: #b4b2a9;
+    --text-3: #8a8880;
+    --line: rgba(255, 255, 255, 0.1);
+    --line-strong: rgba(255, 255, 255, 0.24);
+    --accent: #6aa8f0;
+    --accent-bg: #12365e;
+    --ok: #3cc596;
+    --ok-bg: #123a2c;
+    --bad: #f07d6e;
+    --bad-bg: #4a1f19;
+  }
+}
