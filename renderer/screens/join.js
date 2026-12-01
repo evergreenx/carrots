@@ -54,7 +54,7 @@ export function mountJoin (root, { go }) {
     text.textContent = 'Finding your other device. This can take a few seconds.'
 
     try {
-      const entries = await request(REQ.JOIN, { invite }, 45000)
+      const entries = await request(REQ.JOIN, { invite }, 100000)
       setEntries(entries)
       setLinkState(strip, 'ok')
       title.textContent = "You're in"

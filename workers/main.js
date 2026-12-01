@@ -58,16 +58,16 @@ let vault = null
 const send = (msg) => pipe.write(JSON.stringify(msg))
 
 const storageDir = () => updaterConfig.dir
-const stashPath = () => path.join(updaterConfig.dir, 'autopass')
+const stashPath = (folder) => path.join(updaterConfig.dir, folder)
 
 function requireVault () {
   if (!vault) throw new VaultError('NOT_OPEN', 'Your stash is still opening. Try again.')
   return vault
 }
 
-async function openVault (deviceName) {
+async function openVault (deviceName, folder) {
   if (vault) await vault.close()
-  vault = new Vault(stashPath(), deviceName)
+  vault = new Vault(stashPath(folder), deviceName)
   await vault.open()
   vault.onChange((entries) => send({ type: PUSH.ENTRIES_CHANGED, entries }))
 }
@@ -76,15 +76,15 @@ const handlers = {
   [REQ.GET_PROFILE]: () => profile.ensure(storageDir()),
 
   [REQ.CREATE_STASH]: async () => {
-    const { deviceName } = profile.ensure(storageDir())
-    await openVault(deviceName)
+    const { deviceName, stashFolder } = profile.ensure(storageDir())
+    await openVault(deviceName, stashFolder)
     profile.markHasStash(storageDir())
     return vault.list()
   },
 
   [REQ.OPEN]: async () => {
-    const { deviceName } = profile.ensure(storageDir())
-    await openVault(deviceName)
+    const { deviceName, stashFolder } = profile.ensure(storageDir())
+    await openVault(deviceName, stashFolder)
     return vault.list()
   },
 
@@ -105,10 +105,11 @@ const handlers = {
   [REQ.JOIN]: async ({ invite }) => {
     if (!invite || !invite.trim()) throw new VaultError('EMPTY', 'Paste an invite first.')
     const { deviceName } = profile.ensure(storageDir())
+    const folder = `joined-${Date.now()}`
     if (vault) await vault.close()
-    vault = await Vault.join(stashPath(), invite.trim(), deviceName)
+    vault = await Vault.join(stashPath(folder), invite.trim(), deviceName)
     vault.onChange((entries) => send({ type: PUSH.ENTRIES_CHANGED, entries }))
-    profile.markHasStash(storageDir())
+    profile.markHasStash(storageDir(), folder)
     return vault.list()
   }
 }

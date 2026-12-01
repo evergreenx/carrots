@@ -4,7 +4,7 @@ const { encode, decode, makeKey, MAX_FILE_BYTES } = require('./entries')
 
 const INVITE_TTL_MS = 10 * 60 * 1000
 const WRITER_POLL_MS = 1500
-const JOIN_TIMEOUT_MS = 30000
+const JOIN_TIMEOUT_MS = 90000
 
 class VaultError extends Error {
   constructor (code, message) {

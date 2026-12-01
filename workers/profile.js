@@ -1,6 +1,8 @@
-// Stores this instance's device name and whether it has a stash, inside its own storage dir.
+// Stores this instance's device name and where its stash lives, inside its own storage dir.
 const fs = require('bare-fs')
 const path = require('bare-path')
+
+const DEFAULT_FOLDER = 'autopass'
 
 const fileFor = (dir) => path.join(dir, 'carrots-profile.json')
 
@@ -19,17 +21,19 @@ function save (dir, profile) {
 
 function ensure (dir) {
   const existing = load(dir)
-  if (existing) return existing
+  if (existing) return { stashFolder: DEFAULT_FOLDER, ...existing }
   const profile = {
     deviceName: `Device ${Math.random().toString(36).slice(2, 6)}`,
-    hasStash: false
+    hasStash: false,
+    stashFolder: DEFAULT_FOLDER
   }
   save(dir, profile)
   return profile
 }
 
-function markHasStash (dir) {
-  save(dir, { ...ensure(dir), hasStash: true })
+function markHasStash (dir, stashFolder) {
+  const current = ensure(dir)
+  save(dir, { ...current, hasStash: true, stashFolder: stashFolder || current.stashFolder })
 }
 
 module.exports = { ensure, markHasStash }
