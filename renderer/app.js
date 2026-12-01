@@ -1,45 +1,28 @@
 import { handleIncoming, request, on } from './ipc.js'
 import { REQ, PUSH } from './protocol.js'
+import { getState, setEntries } from './state.js'
+import { mountStash } from './screens/stash.js'
+import { toast } from './components/toast.js'
 
 const bridge = window.bridge
 const decoder = new TextDecoder('utf-8')
 
-document.getElementById('v').innerText += bridge.pkg().version
-
-function showUpdateReady() {
-  document.getElementById('v').innerText = 'Update ready!'
-  const btn = document.getElementById('update-btn')
-  btn.style.display = 'inline-block'
-  btn.onclick = async () => {
-    btn.disabled = true
-    btn.innerText = 'Updating...'
-    try {
-      await bridge.applyUpdate()
-      await bridge.appAfterUpdate()
-    } catch (err) {
-      document.getElementById('v').innerText = 'Update failed: ' + err.message
-      btn.style.display = 'none'
-    }
-  }
-}
-
-function onWorkerUpdaterEvent(name) {
-  if (name === 'updating') {
-    document.getElementById('v').innerText = 'UPDATING...'
-    return
-  }
-  if (name === 'updated') showUpdateReady()
-}
-
-// pocket-drop: temporary checkpoint, replaced by the stash screen in stage 2
 async function boot() {
-  on(PUSH.ENTRIES_CHANGED, ({ entries }) => console.log('entries changed', entries.length))
+  on(PUSH.ENTRIES_CHANGED, ({ entries }) => {
+    const { deviceName, entries: current } = getState()
+    const known = new Set(current.map((e) => e.key))
+    for (const e of entries) {
+      if (!known.has(e.key) && e.from !== deviceName) toast(`${e.from} dropped ${e.title}`)
+    }
+    setEntries(entries, { markNew: true })
+  })
+
+  const app = document.getElementById('app')
   try {
-    console.log('opened', await request(REQ.OPEN, { deviceName: 'dev-test' }))
-    await request(REQ.ADD_NOTE, { title: 'hello ' + new Date().toISOString() })
-    console.log('after add', await request(REQ.LIST))
+    setEntries(await request(REQ.OPEN, { deviceName: getState().deviceName }))
+    mountStash(app)
   } catch (err) {
-    console.error('boot failed', err)
+    app.textContent = err.message
   }
 }
 
@@ -60,10 +43,9 @@ const offWorkerStderr = bridge.onWorkerStderr(workers.main, (data) => {
 
 const offWorkerIpc = bridge.onWorkerIPC(workers.main, (data) => {
   const message = decoder.decode(data)
-  if (handleIncoming(message)) return // pocket-drop: JSON replies and pushes
+  if (handleIncoming(message)) return
 
   console.log('worker ipc', '[', workers.main, ']:', message)
-  onWorkerUpdaterEvent(message)
 
   if (!workerReady) {
     workerReady = true
