@@ -1,8 +1,18 @@
+<p align="center"><img src="docs/logo.png" alt="Carrots logo" width="120"></p>
+
 # Carrots
 
 A private stash that follows you across your own devices. No account, no server.
 
 Type a note or drop a file on one device and it shows up on every device you've paired, live, peer to peer. Carrots is a desktop UI on top of [Autopass](https://github.com/holepunchto/autopass), built with Electron, `pear-runtime` and a Bare worker.
+
+## Screenshots
+
+| Welcome                             | Stash                                                       |
+| ----------------------------------- | ----------------------------------------------------------- |
+| ![Welcome screen](docs/welcome.png) | ![Stash with notes and files](docs/stash.png)               |
+| **Invite a device**                 | **Live update from another device**                         |
+| ![Invite screen](docs/invite.png)   | ![Toast for a note from another device](docs/live-sync.png) |
 
 ## The idea
 
@@ -74,7 +84,9 @@ To try it:
 
 Carrots ships as a Pear app. It's staged and shared as described in [Sharing a Pear app](https://docs.pears.com/guide/sharing-a-pear-app).
 
-Pear link: `pear://<APP_KEY>`
+Pear link: `pear://qbnoqoqw1mtnfahf5y6qo1bx3d5ntyzay9yi498gmyrucsf57zxy`
+
+The link carries the Windows installer (`Carrots.msix`) and delivers updates peer to peer.
 
 ## Tested
 
