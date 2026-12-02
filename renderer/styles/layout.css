@@ -1,5 +1,7 @@
 /* renderer/styles/layout.css */
-#app { height: 100%; }
+#app {
+  height: 100%;
+}
 
 .shell {
   display: grid;

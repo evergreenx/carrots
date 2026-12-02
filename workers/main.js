@@ -9,6 +9,7 @@ const path = require('bare-path')
 const dir = require('bare-storage')
 const { isBareKit } = require('which-runtime')
 const b4a = require('b4a')
+const fs = require('bare-fs')
 const { Vault, VaultError } = require('./vault')
 const { REQ, PUSH } = require('./protocol')
 const profile = require('./profile')
@@ -42,30 +43,25 @@ if (updaterConfig.updates !== false) {
   })
 }
 
-// An append on the app's drive doesn't check for an update straight away: the
-// updater defers it by a random delay of up to an hour (see PearRuntimeUpdater)
-// so that a released fleet doesn't hit the seeder all at once. Forward the
-// delay so the app can say it is waiting rather than look inert — without it,
-// a staged update is indistinguishable from a broken updater for up to an hour.
 pear.updater.on('update-scheduled', (delay) => pipe.write('update-scheduled ' + delay))
 pear.updater.on('updating', () => pipe.write('updating'))
 pear.updater.on('updated', () => pipe.write('updated'))
 pear.on('minver-required', () => pipe.write('minver-required')) // for mobile store update notification
 
-// Carrots: stash requests from the renderer ----------------------------------
-
+// Autopass invites are z32-encoded.
+const INVITE_PATTERN = /^[ybndrfg8ejkmcpqxot1uwisza345h769]{40,}$/
 let vault = null
 const send = (msg) => pipe.write(JSON.stringify(msg))
 
 const storageDir = () => updaterConfig.dir
 const stashPath = (folder) => path.join(updaterConfig.dir, folder)
 
-function requireVault () {
+function requireVault() {
   if (!vault) throw new VaultError('NOT_OPEN', 'Your stash is still opening. Try again.')
   return vault
 }
 
-async function openVault (deviceName, folder) {
+async function openVault(deviceName, folder) {
   if (vault) await vault.close()
   vault = new Vault(stashPath(folder), deviceName)
   await vault.open()
@@ -103,18 +99,28 @@ const handlers = {
   [REQ.CANCEL_INVITE]: () => requireVault().cancelInvite(),
 
   [REQ.JOIN]: async ({ invite }) => {
-    if (!invite || !invite.trim()) throw new VaultError('EMPTY', 'Paste an invite first.')
+    const code = (invite || '').trim()
+    if (!code) throw new VaultError('EMPTY', 'Paste an invite first.')
+    if (!INVITE_PATTERN.test(code)) {
+      throw new VaultError('BAD_INVITE', "That doesn't look like a Carrots invite.")
+    }
     const { deviceName } = profile.ensure(storageDir())
     const folder = `joined-${Date.now()}`
     if (vault) await vault.close()
-    vault = await Vault.join(stashPath(folder), invite.trim(), deviceName)
+    try {
+      vault = await Vault.join(stashPath(folder), code, deviceName)
+    } catch (err) {
+      vault = null
+      await fs.promises.rm(stashPath(folder), { recursive: true, force: true }).catch(() => {})
+      throw err
+    }
     vault.onChange((entries) => send({ type: PUSH.ENTRIES_CHANGED, entries }))
     profile.markHasStash(storageDir(), folder)
     return vault.list()
   }
 }
 
-async function handleRequest (raw) {
+async function handleRequest(raw) {
   let req
   try {
     req = JSON.parse(raw)

@@ -1,5 +1,5 @@
 // renderer/components/toast.js
-export function toast (message, kind = 'ok') {
+export function toast(message, kind = 'ok') {
   const el = document.createElement('div')
   el.className = `toast${kind === 'error' ? ' toast--error' : ''}`
   el.textContent = message

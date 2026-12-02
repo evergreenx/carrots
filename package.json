@@ -2,7 +2,7 @@
   "name": "carrots",
   "productName": "Carrots",
   "version": "1.0.0",
-  "upgrade": "pear://smw4thqaqed9iq6bae7a9cxd4fesruixgkafe38jny33ahs33igy",
+  "upgrade": "pear://qbnoqoqw1mtnfahf5y6qo1bx3d5ntyzay9yi498gmyrucsf57zxy",
   "description": "",
   "license": "",
   "author": "",
@@ -11,6 +11,7 @@
   "private": true,
   "scripts": {
     "inline-worker": "inline-worker-module hello-pear-worker",
+    "test": "node --test \"test/*.test.js\"",
     "lint": "prettier --check . && lunte",
     "format": "prettier --write . && lunte --fix",
     "start": "electron-forge start -- --no-updates",

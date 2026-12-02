@@ -6,7 +6,7 @@ import { toast } from './components/toast.js'
 
 const MAX_FILE_BYTES = 6 * 1024 * 1024
 
-export async function run (label, fn) {
+export async function run(label, fn) {
   try {
     return await fn()
   } catch (err) {
@@ -52,7 +52,7 @@ export const downloadFile = (entry) =>
     URL.revokeObjectURL(link.href)
   })
 
-async function toBase64 (file) {
+async function toBase64(file) {
   try {
     const bytes = new Uint8Array(await file.arrayBuffer())
     let binary = ''

@@ -4,7 +4,7 @@ import { DropZone } from '../components/drop-zone.js'
 import { EntryRow } from '../components/entry-row.js'
 import { logoMarkup } from '../components/logo.js'
 
-export function mountStash (root, { go }) {
+export function mountStash(root, { go }) {
   root.replaceChildren()
 
   const shell = document.createElement('div')
@@ -30,7 +30,8 @@ export function mountStash (root, { go }) {
 
   const render = ({ entries, freshKeys }) => {
     if (!entries.length) {
-      list.innerHTML = '<div class="empty"><h3>Drop your first note or file</h3><p>Anything you drop here follows you to every device you invite.</p></div>'
+      list.innerHTML =
+        '<div class="empty"><h3>Drop your first note or file</h3><p>Anything you drop here follows you to every device you invite.</p></div>'
       return
     }
     list.replaceChildren(...entries.map((e) => EntryRow(e, { fresh: freshKeys.has(e.key) })))

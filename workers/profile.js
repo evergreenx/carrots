@@ -6,7 +6,7 @@ const DEFAULT_FOLDER = 'autopass'
 
 const fileFor = (dir) => path.join(dir, 'carrots-profile.json')
 
-function load (dir) {
+function load(dir) {
   try {
     return JSON.parse(fs.readFileSync(fileFor(dir), 'utf8'))
   } catch {
@@ -14,12 +14,12 @@ function load (dir) {
   }
 }
 
-function save (dir, profile) {
+function save(dir, profile) {
   fs.mkdirSync(dir, { recursive: true })
   fs.writeFileSync(fileFor(dir), JSON.stringify(profile))
 }
 
-function ensure (dir) {
+function ensure(dir) {
   const existing = load(dir)
   if (existing) return { stashFolder: DEFAULT_FOLDER, ...existing }
   const profile = {
@@ -31,7 +31,7 @@ function ensure (dir) {
   return profile
 }
 
-function markHasStash (dir, stashFolder) {
+function markHasStash(dir, stashFolder) {
   const current = ensure(dir)
   save(dir, { ...current, hasStash: true, stashFolder: stashFolder || current.stashFolder })
 }

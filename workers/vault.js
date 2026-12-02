@@ -7,14 +7,14 @@ const WRITER_POLL_MS = 1500
 const JOIN_TIMEOUT_MS = 90000
 
 class VaultError extends Error {
-  constructor (code, message) {
+  constructor(code, message) {
     super(message)
     this.code = code
   }
 }
 
 class Vault {
-  constructor (dir, deviceName) {
+  constructor(dir, deviceName) {
     this.dir = dir
     this.deviceName = deviceName
     this.store = null
@@ -25,23 +25,23 @@ class Vault {
     this.joinPoll = null
   }
 
-  async open () {
+  async open() {
     this.store = new Corestore(this.dir)
     this.pass = new Autopass(this.store)
     await this.pass.ready()
     this.#watch()
   }
 
-  #watch () {
+  #watch() {
     this.pass.on('update', () => this.#scheduleChange())
   }
 
-  onChange (cb) {
+  onChange(cb) {
     this.listeners.add(cb)
     return () => this.listeners.delete(cb)
   }
 
-  #scheduleChange () {
+  #scheduleChange() {
     clearTimeout(this.changeTimer)
     this.changeTimer = setTimeout(async () => {
       try {
@@ -53,7 +53,7 @@ class Vault {
     }, 100)
   }
 
-  async list () {
+  async list() {
     const out = []
     for await (const rec of this.pass.list()) {
       // Log the first rec once: the exact record shape isn't confirmed.
@@ -62,41 +62,54 @@ class Vault {
     return out.sort((a, b) => b.key.localeCompare(a.key))
   }
 
-  async addNote (title, body) {
+  async addNote(title, body) {
     if (!title || !title.trim()) throw new VaultError('EMPTY', 'Enter something to drop.')
     const key = makeKey()
-    await this.pass.add(key, encode({
-      type: 'note', title: title.trim(), body: body || '', from: this.deviceName, at: Date.now()
-    }))
+    await this.pass.add(
+      key,
+      encode({
+        type: 'note',
+        title: title.trim(),
+        body: body || '',
+        from: this.deviceName,
+        at: Date.now()
+      })
+    )
     return key
   }
 
-  async addFile (filename, bytes) {
+  async addFile(filename, bytes) {
     if (bytes.byteLength > MAX_FILE_BYTES) {
       throw new VaultError('TOO_BIG', "That file's over 6 MB.")
     }
     const key = makeKey()
-    await this.pass.add(key, encode({
-      type: 'file', title: filename, filename, size: bytes.byteLength,
-      from: this.deviceName, at: Date.now()
-    }), bytes)
+    await this.pass.add(
+      key,
+      encode({
+        type: 'file',
+        title: filename,
+        filename,
+        size: bytes.byteLength,
+        from: this.deviceName,
+        at: Date.now()
+      }),
+      bytes
+    )
     return key
   }
 
-  async getFile (key) {
+  async getFile(key) {
     const rec = await this.pass.get(key)
     if (!rec || !rec.file) throw new VaultError('NO_FILE', "That file isn't here anymore.")
     return rec.file
   }
 
-  remove (key) {
+  remove(key) {
     return this.pass.remove(key)
   }
 
-  
-
   // Invites: Autopass never expires them, so the vault enforces the 10 minutes itself.
-  async createInvite (hooks) {
+  async createInvite(hooks) {
     await this.cancelInvite()
     const baseline = await this.#countWriters()
     const invite = await this.pass.createInvite()
@@ -122,7 +135,7 @@ class Vault {
     return { invite, expiresAt }
   }
 
-  async cancelInvite () {
+  async cancelInvite() {
     clearTimeout(this.expiryTimer)
     clearInterval(this.joinPoll)
     this.expiryTimer = null
@@ -134,19 +147,25 @@ class Vault {
     }
   }
 
-  async #countWriters () {
+  async #countWriters() {
     const writers = []
     for await (const writer of this.pass.listWriters()) writers.push(writer)
     return writers.length
   }
 
-  static async join (dir, invite, deviceName, timeoutMs = JOIN_TIMEOUT_MS) {
+  static async join(dir, invite, deviceName, timeoutMs = JOIN_TIMEOUT_MS) {
     const store = new Corestore(dir)
     const pair = Autopass.pair(store, invite, { name: deviceName })
     let timer
     const timeout = new Promise((resolve, reject) => {
       timer = setTimeout(
-        () => reject(new VaultError('JOIN_TIMEOUT', "Couldn't reach your other device. Check the invite and try again.")),
+        () =>
+          reject(
+            new VaultError(
+              'JOIN_TIMEOUT',
+              "Couldn't reach your other device. Check the invite and try again."
+            )
+          ),
         timeoutMs
       )
     })
@@ -168,7 +187,7 @@ class Vault {
     }
   }
 
-  async close () {
+  async close() {
     clearTimeout(this.changeTimer)
     clearTimeout(this.expiryTimer)
     clearInterval(this.joinPoll)

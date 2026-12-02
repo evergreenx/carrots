@@ -3,7 +3,7 @@ import { REQ } from '../protocol.js'
 import { setEntries } from '../state.js'
 import { LinkStrip, setLinkState } from '../components/link-strip.js'
 
-export function mountJoin (root, { go }) {
+export function mountJoin(root, { go }) {
   root.innerHTML = `
     <div class="stage">
       <div data-strip></div>
@@ -29,18 +29,18 @@ export function mountJoin (root, { go }) {
   let busy = false
   let active = true
 
-  function showError (message) {
+  function showError(message) {
     error.textContent = message
     error.hidden = false
   }
 
-  function setBusy (value) {
+  function setBusy(value) {
     busy = value
     submit.disabled = value
     input.disabled = value
   }
 
-  async function join () {
+  async function join() {
     if (busy) return
     const invite = input.value.trim()
     if (!invite) {
@@ -59,7 +59,9 @@ export function mountJoin (root, { go }) {
       setLinkState(strip, 'ok')
       title.textContent = "You're in"
       text.textContent = 'Your stash is syncing from your other device.'
-      setTimeout(() => { if (active) go('stash') }, 900)
+      setTimeout(() => {
+        if (active) go('stash')
+      }, 900)
     } catch (err) {
       setLinkState(strip, 'bad')
       title.textContent = "Couldn't join"
@@ -73,9 +75,15 @@ export function mountJoin (root, { go }) {
   }
 
   submit.addEventListener('click', join)
-  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') join() })
-  input.addEventListener('input', () => { error.hidden = true })
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') join()
+  })
+  input.addEventListener('input', () => {
+    error.hidden = true
+  })
   $('[data-back]').addEventListener('click', () => go('welcome'))
 
-  return () => { active = false }
+  return () => {
+    active = false
+  }
 }

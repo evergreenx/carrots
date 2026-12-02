@@ -4,7 +4,7 @@ import { REQ } from '../protocol.js'
 import { setEntries } from '../state.js'
 import { run } from '../actions.js'
 
-export function mountWelcome (root, { go }) {
+export function mountWelcome(root, { go }) {
   root.innerHTML = `
     <div class="stage">
       ${logoMarkup(72)}

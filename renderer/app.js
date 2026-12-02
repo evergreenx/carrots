@@ -20,12 +20,12 @@ const screens = {
 
 let unmount = null
 
-function go (name) {
+function go(name) {
   if (unmount) unmount()
   unmount = screens[name](app, { go }) || null
 }
 
-async function boot () {
+async function boot() {
   on(PUSH.ENTRIES_CHANGED, ({ entries }) => {
     const { deviceName, entries: current } = getState()
     const known = new Set(current.map((e) => e.key))

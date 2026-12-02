@@ -7,10 +7,22 @@ const TTL_MS = 10 * 60 * 1000
 
 const VIEWS = {
   generating: { link: 'idle', title: 'Making your invite…', text: 'This takes a second.' },
-  waiting: { link: 'working', title: 'Waiting for a device…', text: 'On your other device, open Carrots and choose Join with an invite. Keep this window open.' },
-  joined: { link: 'ok', title: 'A device joined', text: 'Your stash is now on both devices.' },
-  expired: { link: 'bad', title: 'That invite expired', text: 'Invites last 10 minutes. Make a new one.' },
-  failed: { link: 'bad', title: "Couldn't make an invite", text: 'Something went wrong. Try again.' }
+  waiting: {
+    link: 'working',
+    title: 'Waiting for a device…',
+    text: 'On your other device, open Carrots and choose Join with an invite. Keep this window open.'
+  },
+  joined: { link: 'ok', title: 'A device joined', text: 'That device has your stash now' },
+  expired: {
+    link: 'bad',
+    title: 'That invite expired',
+    text: 'Invites last 10 minutes. Make a new one.'
+  },
+  failed: {
+    link: 'bad',
+    title: "Couldn't make an invite",
+    text: 'Something went wrong. Try again.'
+  }
 }
 
 const formatTime = (ms) => {
@@ -18,7 +30,7 @@ const formatTime = (ms) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 
-function button (label, className, onClick) {
+function button(label, className, onClick) {
   const el = document.createElement('button')
   el.className = `btn ${className}`.trim()
   el.textContent = label
@@ -26,7 +38,7 @@ function button (label, className, onClick) {
   return el
 }
 
-export function mountInvite (root, { go }) {
+export function mountInvite(root, { go }) {
   root.innerHTML = `
     <div class="stage">
       <div data-strip></div>
@@ -50,7 +62,7 @@ export function mountInvite (root, { go }) {
   let current = 'generating'
   let active = true
 
-  function show (name) {
+  function show(name) {
     current = name
     const view = VIEWS[name]
     setLinkState(strip, view.link)
@@ -62,19 +74,24 @@ export function mountInvite (root, { go }) {
     $('[data-actions]').replaceChildren(...buttonsFor(name))
   }
 
-  function buttonsFor (name) {
+  function buttonsFor(name) {
     if (name === 'generating') return [button('Cancel', '', leave)]
-    if (name === 'waiting') return [button('Copy invite', 'btn--primary', copy), button('Cancel', '', leave)]
+    if (name === 'waiting') {
+      return [button('Copy invite', 'btn--primary', copy), button('Cancel', '', leave)]
+    }
     if (name === 'joined') return [button('Back to stash', 'btn--primary', () => go('stash'))]
-    return [button('Make a new invite', 'btn--primary', start), button('Back to stash', '', () => go('stash'))]
+    return [
+      button('Make a new invite', 'btn--primary', start),
+      button('Back to stash', '', () => go('stash'))
+    ]
   }
 
-  function stopTicker () {
+  function stopTicker() {
     clearInterval(ticker)
     ticker = null
   }
 
-  function tick () {
+  function tick() {
     const left = Math.max(0, expiresAt - Date.now())
     $('[data-time]').textContent = formatTime(left)
     $('[data-fill]').style.width = `${(left / TTL_MS) * 100}%`
@@ -84,7 +101,7 @@ export function mountInvite (root, { go }) {
     }
   }
 
-  async function start () {
+  async function start() {
     show('generating')
     try {
       const res = await request(REQ.CREATE_INVITE)
@@ -102,7 +119,7 @@ export function mountInvite (root, { go }) {
     }
   }
 
-  async function copy () {
+  async function copy() {
     try {
       await navigator.clipboard.writeText(invite)
       toast('Invite copied')
@@ -111,8 +128,12 @@ export function mountInvite (root, { go }) {
     }
   }
 
-  async function leave () {
-    try { await request(REQ.CANCEL_INVITE) } catch (err) { console.error(err) }
+  async function leave() {
+    try {
+      await request(REQ.CANCEL_INVITE)
+    } catch (err) {
+      console.error(err)
+    }
     go('stash')
   }
 

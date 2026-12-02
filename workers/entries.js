@@ -6,7 +6,7 @@ const makeKey = () =>
 
 const encode = (entry) => JSON.stringify(entry)
 
-function decode (key, raw) {
+function decode(key, raw) {
   try {
     return { key, ...JSON.parse(raw) }
   } catch {

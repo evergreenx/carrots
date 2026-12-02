@@ -1,648 +1,137 @@
-# hello-pear-electron <a name="hello-pear-electron"></a>
+# Carrots
 
-> Pear Hello World for Electron with `pear-runtime`
+A private stash that follows you across your own devices. No account, no server.
 
-End-to-end boilerplate for embedding [pear-runtime][pear-runtime] into [Electron][electron] apps and deploying peer-to-peer application updates.
+Type a note or drop a file on one device and it shows up on every device you've paired, live, peer to peer. Carrots is a desktop UI on top of [Autopass](https://github.com/holepunchto/autopass), built with Electron, `pear-runtime` and a Bare worker.
 
-- Peer-to-Peer Over-the-Air updates with update-restart
-- Embedded [bare][bare] runtime workers
-- Application storage management
-- Staged deployment pipeline with multisig production releases
+## The idea
 
-## Table of Contents
+Autopass is usually shown as a password manager. Carrots uses it as a **personal handoff layer**: the place you drop "that thing I need on my other machine". That might be a Wi-Fi password, a link, a code snippet or a PDF. It works like AirDrop for your own devices, except it also works across operating systems and networks, and entries stay until you remove them.
 
-- [Related Repositories](#related-repositories)
-- [OS Support](#os-support)
-- [Requirements](#requirements)
-- [Terminology](#terminology)
-- [Development](#development)
-  - [Install](#install)
-  - [Start](#start)
-- [Architecture](#architecture)
-  - [Updates](#updates)
-  - [Storage](#storage)
-  - [Workers](#workers)
-- [Peer-to-Peer Deployments](#deployments)
-- [CI Configuration](#ci-configuration)
-- [Store Submissions](#store-submissions)
-  - [Flathub](#flathub)
-  - [Snap](#snap)
-- [Scripts](#scripts)
-- [Troubleshooting](#troubleshooting)
+Where this could go next:
 
-## Related Repositories <a name="related-repositories"></a>
+- **Expiring drops:** entries that remove themselves after N minutes, for one-time secrets.
+- **Device inbox:** send a drop to one specific device instead of all of them.
 
-Pear has official templates for desktop, terminal, short-lived CLI, and mobile apps. See [Start from a template][from-a-template] to compare them and pick the one that matches what you're shipping.
+## Features
 
-## OS Support <a name="os-support"></a>
+| Feature                                             | Autopass API                                                |
+| --------------------------------------------------- | ----------------------------------------------------------- |
+| Create a stash                                      | `new Autopass(corestore)`                                   |
+| Add a note                                          | `pass.add(key, value)`                                      |
+| Add a file (up to 6 MB)                             | `pass.add(key, value, file)`                                |
+| List entries                                        | `pass.list()`                                               |
+| Remove an entry                                     | `pass.remove(key)`                                          |
+| Download a file                                     | `pass.get(key).file`                                        |
+| Live updates and "Device X dropped Y" toasts        | `pass.on('update')`                                         |
+| Invite a device (10-minute invite with a countdown) | `pass.createInvite()` / `pass.deleteInvite()`               |
+| Join with an invite                                 | `Autopass.pair(store, invite).finished()`                   |
+| Detect when a device joins                          | Polls `pass.listWriters()`, because Autopass emits no event |
 
-- macOS
-- Linux
-- Windows
+## How it fits together
 
-## Requirements <a name="requirements"></a>
+```
+renderer/  (UI, ES modules, no framework)
+  screens/      welcome · stash · invite · join
+  components/   drop-zone · entry-row · link-strip · toast · logo
+  styles/       tokens → base → layout → components → motion
+  ipc.js        request/response over the worker pipe, with ids and timeouts
+      │  JSON messages: { id, type, payload } → { id, ok, data | error }
+electron/main.js  starts the Bare worker and pipes bytes (no app logic)
+      │
+workers/  (Bare)
+  main.js       request handlers, keyed by the shared protocol constants
+  vault.js      wraps Autopass: entries, invites, joining, change events
+  entries.js    entry encoding and time-sortable keys
+  profile.js    per-install device name and stash folder
+  protocol.js   request and push message names
+```
 
-- `npm` via [Node.js][nodejs]
-- [`pear`][pear-docs] - `npx pear`
+### Error handling
 
-## Terminology <a name="terminology"></a>
+- Every worker failure becomes a typed `VaultError { code, message }`. The UI shows the message as a toast or an inline error, never a stack trace.
+- Requests from the UI time out, so a stuck worker can't freeze the app.
+- Each join attempt gets its own folder. A failed join can't corrupt an existing stash, and the folder is deleted afterwards.
+- Invites are checked locally before connecting, so a mistyped invite fails straight away.
 
-- **OTA** - Over-the-Air. Data delivery without manual intervention
-- **OTA Updates** - Direct software updates to running applications without manual reinstallation
-- **P2P** - Peer-to-Peer. Direct point-to-point communication between machines/devices without central servers
-- **application drive** - the [Hyperdrive][hyperdrive] behind a Pear application
-- **deployment folder** - the build directory output by `pear build` which is then staged
-- **multisig** - a co-signing protocol requiring a quorum of signers before writes can be committed. This cryptographically binds project integrity to collective sign-off
-- **pear link** - a [link format][pear-link-format] for addressing peer-to-peer applications
-- **quorum** - the minimum number of signers needed to commit a multisig write
-- **release lines** - parallel deployment streams at different stability levels
-- **seeding** - exposing a drive to peers for discovery and download
-- **vendor signing** - signing distributables with OS-level certificates so they run on other machines without quarantine e.g. Apple notarization, Windows code signing
-- **versioned link** - a pear link of the form `pear://<fork>.<length>.<key>` where fork, length and key correspond to [core.fork][hypercore-fork], [core.length][hypercore-length], and [core.key][hypercore-key] of the [Hypercore][hypercore] behind the [Hyperdrive][hyperdrive] behind the Pear application
+## Run it
 
-## Development <a name="development"></a>
-
-### Install <a name="install"></a>
-
-On Windows and Linux:
+Use npm only; pnpm breaks the Forge config.
 
 ```sh
-npm run install:all
+npm run install:all        # on macOS: npm run install:mac
+npm start                  # device 1
+npm start -- --storage /tmp/carrots-2   # device 2, with separate storage
 ```
 
-On macOS:
+To try it:
+
+1. On device 1, choose **Create a stash**, then **Invite a device**, then **Copy invite**.
+2. On device 2, choose **Join with an invite** and paste the invite.
+3. Drop notes or files on either device and watch them appear on the other.
+
+## Share
+
+Carrots ships as a Pear app. It's staged and shared as described in [Sharing a Pear app](https://docs.pears.com/guide/sharing-a-pear-app).
+
+Pear link: `pear://<APP_KEY>`
+
+## Tested
+
+| Scenario                                                | Result                               |
+| ------------------------------------------------------- | ------------------------------------ |
+| Live add and remove between 2 devices                   | About 0.2 s                          |
+| File drop, sync and download (byte-for-byte)            | Pass                                 |
+| File over 6 MB                                          | Rejected with a toast                |
+| Pairing a 2nd, 3rd and 4th device                       | About 2.5 s each; full history syncs |
+| A device that didn't create the stash invites a new one | Pass                                 |
+| Offline device catches up on reopen                     | Pass                                 |
+| Restart keeps data and screen                           | Pass                                 |
+| Cancelled, used or garbage invite                       | Clear error                          |
+| Packaged build (`npm run package`) boots the worker     | Pass                                 |
+
+## Tests
 
 ```sh
-npm run install:mac
+npm test                                   # 16 tests, about 40 s, offline-safe
+CARROTS_NETWORK_TESTS=1 npm test           # also pairs two devices over the public DHT
 ```
 
-### Start <a name="start"></a>
+- `test/entries.test.js` covers key ordering, encoding, and handling of corrupt entries.
+- `test/vault.test.js` runs the real Autopass on throwaway folders. It covers adding, listing (newest first), removing, files (bytes round-trip, the 6 MB limit, missing files), empty-input errors, the `onChange` push, persistence across restart, the invite lifecycle, join timeout, and two-device pairing with live sync.
 
-Start app in development mode:
+The tests use Node's built-in `node:test`, so they add no dependencies.
+
+## How AI was used
+
+I designed and built Carrots myself. I used AI mostly for research and for help when I got stuck.
+
+- **Understanding Autopass:** its core idea (a multi-writer store that your devices pair into) and how it's packaged as a module. I also used it to see how its API (add, remove, list, update events, files, invites and pairing) could drive a UI. For example, Autopass has no "device joined" event, so the vault polls `listWriters()`.
+- **Reading the docs:** going through the Autopass, Pear and Bare docs to see how the pieces connect.
+- **Fixing errors:**
+  - _Two instances shared one device name._ Identity moved into a profile file inside each instance's own storage folder.
+  - _Joins timed out_ ("Couldn't reach your other device"). A network check with `hyperdht` found 66 nodes and `firewalled: true`. I raised the join timeout to 90 s and the request timeout to 100 s, and joins worked after that.
+  - _"Create stash" failed in instance B with `DECODING_ERROR` after a failed join_, because both used the same folder. Each join attempt now gets its own `joined-<timestamp>` folder, and B's corrupted `autopass` folder was deleted.
+  - _Smaller fixes:_ lint and formatting failures, invite validation so garbage invites fail instantly, deleting folders left by failed joins, and copy that only made sense with two devices.
+- **Writing tests:** the tests in `test/`.
+
+## Known gaps and how to close them
+
+| Gap                                               | Fix                                                                                                                                                               |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The Devices sidebar shows only this device        | Store each device name as an entry (`device:<writerKey>`) when it joins, then list those entries.                                                                 |
+| "Synced just now" is fixed text                   | Use the time of the last `update` event and the swarm's connection count to show "Synced 2m ago" or "Offline".                                                    |
+| An already-used invite waits for the 90 s timeout | Shorten the timeout and add an "it's been a while, still trying" message after 15 s.                                                                              |
+| No toast when another device removes an entry     | Compare keys in the `ENTRIES_CHANGED` handler and skip removals this device started.                                                                              |
+| Notes are a single line                           | Add an expanding text area. `addNote(title, body)` already supports a body.                                                                                       |
+| No way to reset or remove a device                | Add "Leave stash": close the vault, delete its folder, and reset `hasStash` in the profile. Removing another device's write access needs Autopass `removeWriter`. |
+
+## Scripts
 
 ```sh
-npm start
+npm test          # unit and integration tests
+npm run lint      # prettier --check . && lunte (same as CI)
+npm run format    # fix formatting
+npm run package   # packaged app in out/
+npm run make      # installers
 ```
-
-When running locally, updates are turned off to avoid the built application being swapped from local development when there is an update.
-
-To enable updates for testing update flow in local development use
-
-```sh
-npm start -- --updates
-```
-
-## Architecture
-
-The application architecture is tightly scoped to handling P2P OTA Updates, running embedded [Bare][bare] workers and facilitating [Peer-to-Peer Deployment](#deployments) flows.
-
-### Updates <a name="updates"></a>
-
-An update occurs when a seeded application drive is written to.
-
-When an update occurs, the instance will emit two events `updating` and `updated`.
-
-```js
-pear.updater.on('updating', () => {
-  // update view to indicate updating in progress
-})
-```
-
-```js
-pear.updater.on('updated', () => {
-  // update view to indicate application updated
-})
-```
-
-#### Disabling Updates <a name="disabling-updates"></a>
-
-Pass `--no-updates` flag to disable updates per application run.
-
-To disable updates as an application default, ensure that the package.json is spread into the options (`{...pkg, ...}`) and set the `updates` field to `false`:
-
-```json
-{
-  "version": "1.0.0",
-  "updates": false
-  ...
-}
-```
-
-#### Runtime Update Flow <a name="runtime-update-flow"></a>
-
-A running application checks for updates on startup and when its application drive receives new data. After the first 60 seconds of startup, detected updates are scheduled with a randomized delay of up to 1 hour by default to spread update traffic across peers. This can be configured with the updater's `delay` option.
-
-A running application will receive `updating` and `updated` events, which are sent to the electron renderer
-process via `bridge.onPearEvent()`. After receiving the `updated` event, the `bridge.applyUpdate()` method is called. This swaps the current application path with a path to the updated application build and then removes the old application from disk. So once the application is restarted, the application path contains the new build therefore the updated application is executed on restart.
-
-### Storage <a name="storage"></a>
-
-A storage dir is used for persistence of peer-to-peer/local data. In development this defaults to `<tmpdir>/pear/<name>`.
-
-In Production this is per OS:
-
-- Mac: `~/Library/Application Support/<name>`
-- Linux: `~/.config/<name>`
-- Windows: `%USERPROFILE%\AppData\Local\<name>`
-
-The `dir` option defines where peer-to-peer storage should be kept.
-
-The `pear.storage` property holds a path to application storage, this value should be passed as to [`Corestore`][corestore] as its `storage` argument.
-
-The `--storage` flag can be passed to use custom storage for multiple running instances. This allows for local end-to-end peer-to-peer flow.
-
-In development custom storage can be passed as so:
-
-```sh
-npm start -- --storage /tmp/custom/storage
-```
-
-#### Setting Storage for Additional Instances <a name="additional-instances"></a>
-
-The storage dir holds a [`Corestore`][corestore] and may hold application corestores. Running an application with a different storage location means using a separate `Corestore`, just like an app running on another machine would be using a separate `Corestore`.
-
-An additional application instance can be run with the following (per OS).
-
-##### macOS <a name="additional-instances-macos"></a>
-
-```sh
-open -n <name>.app --args --storage /tmp/custom/storage
-```
-
-##### Linux <a name="additional-instances-linux"></a>
-
-```sh
-./<name>.AppImage --storage /tmp/custom/storage
-```
-
-##### Windows <a name="additional-instances-windows"></a>
-
-```sh
-.\<name>.exe --storage C:\tmp\custom\storage
-```
-
-### Workers <a name="workers"></a>
-
-The idea is to put application peer-to-peer code into a main worker that then acts as a local backend for the application view layer.
-
-```js
-const IPC = pear.run('./workers/main.js', [pear.storage])
-IPC.on('data', (data) => {
-  console.log('data from worker', data)
-})
-IPC.write('hello')
-```
-
-The `workers/main.js` would then be executed with an embedded Bare runtime.
-
-The other side of the IPC stream can be accessed inside the worker as `Bare.IPC`.
-
-Note how `pear.storage` is passed in as the first argument, this can be accessed via `Bare.argv[2]`.
-
-```js
-const Corestore = require('corestore')
-const storage = Bare.argv[2]
-
-Bare.IPC.on('data', (data) => console.log(data.toString()))
-
-Bare.IPC.write('Hello from worker')
-
-const corestore = new Corestore(storage)
-//.. do more with corestore..
-```
-
-## Peer-to-Peer Deployments <a name="deployments"></a>
-
-Use the [`pear`][pear-docs] CLI to deploy applications.
-
-The full release flow — stage, provision, and multisig — plus the Foundational Steps, release lines, and per-OS build/signing details now live in the Pear docs:
-
-- [Deploy your application](https://docs.pears.com/how-to/operate-an-app/manual-deployment/deployment) — the eight Foundational Steps, command by command
-- [Release pipeline](https://docs.pears.com/explanation/deployment-releasing-apps-p2p) — why stage, provision, and multisig exist and how they chain together
-- [Build desktop distributables](https://docs.pears.com/how-to/operate-an-app/build-and-package/build-desktop-distributables) — macOS, Windows, and Linux signing and notarization
-
-The Foundational Steps bootstrap the deployment and then feed into the repeating release cycle:
-
-```mermaid
-graph TD
-    subgraph Link Setup
-        T(0. Touch & Seed) --> U(1. Set upgrade link)
-    end
-
-    U -.-> V
-
-    V(2. Version) --> Make(3. Make Distributables)
-    Make --> Build(4. Build Deployment Directory)
-    Build --> Stage(5. Stage)
-    Stage -->|iterate| V
-    Stage -->|stable| Prov(6. Provision)
-    Prov -->|assessed| Req(7d. Prepare Request)
-    Req --> Sign(7e. Sign)
-    Sign --> Verify(7f. Verify)
-    Verify --> Commit(7g. Commit)
-    Commit --> Live[Production Live]
-    Live -->|next release| V
-
-    K(7a. Create Signing Keys) --> C(7b. Create Multisig Config)
-    Prov -->|setup| C
-    C --> L(7c. Set upgrade to Multisig Link)
-    L --> Req
-```
-
-## CI Configuration <a name="ci-configuration"></a>
-
-Create a GitHub environment (Settings -> Environments) named `release`. Run the `Build Release` workflow to build in CI. This workflow requires these secrets for signed builds:
-
-| Secret                    | Platform | Notes                                                       |
-| ------------------------- | -------- | ----------------------------------------------------------- |
-| `CERTIFICATE_P12`         | `darwin` | Base64 export of Developer ID Application `.p12`            |
-| `CERTIFICATE_PASSWORD`    | `darwin` | Password used to export the `.p12`                          |
-| `MAC_CODESIGN_IDENTITY`   | `darwin` | e.g. `Developer ID Application: Name (TEAMID)`              |
-| `APPLE_ID`                | `darwin` | Apple Developer account email                               |
-| `APPLE_PASSWORD`          | `darwin` | App-specific password (not the account password)            |
-| `APPLE_TEAM_ID`           | `darwin` | Membership details at <https://developer.apple.com/account> |
-| `WINDOWS_CERT_PFX_BASE64` | `win32`  | Base64 export of Windows `.pfx`                             |
-| `WINDOWS_CERT_PASSWORD`   | `win32`  | Password for the Windows `.pfx`                             |
-
-- macOS signing requires an [Apple Developer Program](https://developer.apple.com) membership.
-- Windows certificate 'subject' must match the `Publisher` in [AppxManifest.xml](build/AppxManifest.xml).
-- Linux builds are not signed, no configuration needed.
-
-## Store Submissions <a name="store-submissions"></a>
-
-Applications built from this template can also be distributed through platform-specific application stores.
-
-### Flathub <a name="flathub"></a>
-
-Flathub packages applications as Flatpaks. This section covers preparing a Flatpak manifest and submitting releases for review.
-
-Fork the [flathub repository](https://github.com/flathub/flathub) in your GitHub organization, clone it and create a branch targeting the `new-pr` branch of the repository:
-
-```sh
-$ git clone git@github.com:<org>/flathub.git
-$ cd flathub
-$ git checkout -b my-app-submission -t new-pr
-```
-
-Create these files in the flathub directory:
-
-- metainfo file using the [appstream web form](https://www.freedesktop.org/software/appstream/metainfocreator/#/), like [`com.pears.HelloPear.metainfo.xml`](./flatpak/com.pears.HelloPear.metainfo.xml)
-- Flatpak YAML file, like [`com.pears.HelloPear.yml`](flatpak/com.pears.HelloPear.yml)
-
-#### Testing
-
-Install the Flatpak tools:
-
-```sh
-$ sudo apt install flatpak
-$ flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-$ flatpak install flathub org.flatpak.Builder
-```
-
-In the project directory, [build](https://docs.pears.com/how-to/operate-an-app/build-and-package/build-desktop-distributables#linux) the app and serve the generated Flatpak artifacts over HTTP:
-
-```sh
-$ python3 -m http.server --directory out/make/
-```
-
-In the `flatpak` directory, build and install the Flatpak:
-
-```sh
-$ flatpak run --command=flathub-build org.flatpak.Builder --disable-rofiles-fuse com.pears.HelloPear.yml
-$ flatpak install --user ./repo com.pears.HelloPear
-```
-
-Repeat the build command after making any changes to the manifest.
-
-Launch the application from your desktop environment or run it from the CLI:
-
-```sh
-$ flatpak run com.pears.HelloPear
-```
-
-Uninstall using:
-
-```sh
-$ flatpak uninstall com.pears.HelloPear
-$ rm -rf ~/.var/app/com.pears.HelloPear
-```
-
-If the builds take up too much memory, clear these build files from the `flatpak` directory:
-
-```sh
-$ rm -rf builddir repo .flatpak-builder
-```
-
-After confirming that the Flatpak works:
-
-- Upload the Flatpak artifacts to a publicly accessible location with versioned URLs like [this site](https://static.keet.io/downloads/) and update the artifact links in the Flatpak YAML.
-- For verification, upload an empty file to your app website `https://<app-website>/.well-known/org.flathub.VerifiedApps.txt`.
-- Open a PR on the [flathub repository](https://github.com/flathub/flathub) from your branch for submission, like [this PR](https://github.com/flathub/flathub/pull/8716).
-- Address all the review comments.
-- Comment `bot, build` to test building the Flatpak on the Flathub CI.
-- Once the submission is accepted, the Flathub maintainers create a repository in the flathub organization with the changes from the submission branch, like [this repository](https://github.com/flathub/io.keet.Keet).
-- Log in to the [Flathub Developer Portal](https://flathub.org/en/developer-portal) to manage the app and complete the verification by copying the token from this page to the app website `https://<app-website>/.well-known/org.flathub.VerifiedApps.txt`.
-- In a few hours, the app should be available on Flathub, like [this app](https://flathub.org/en/apps/io.keet.Keet).
-
-If the app doesn't show up on Flathub:
-
-- If the Flathub bot opens an issue on the repository containing build errors, address it.
-- If it's unrelated, comment `bot, retry` or open an issue in [Flathub](https://github.com/flathub/flathub/issues) for assistance from the maintainers.
-- Follow the build status at <https://builds.flathub.org>. App-specific build status is available at `https://builds.flathub.org/status/<app-id>`.
-
-To automate the Flathub bot to open PRs when new versions of the app are available on the website, follow [this guide](https://github.com/flathub-infra/flatpak-external-data-checker/#changes-to-flatpak-manifests) and set up the external data checker on the `type: archive` source like this depending on the format of the app site contents:
-
-```yml
-x-checker-data:
-  type: html
-  url: https://static.keet.io/downloads/
-  version-pattern: href="((?:\d+\.)+\d+)/"
-  url-template: https://static.keet.io/downloads/$version/Keet-arm64-flatpak.tar.gz
-```
-
-Flathub's central external data checker GitHub Action runs every 4 hours via a cron job. You can avoid this delay by opting out of that workflow and adding a "Check for updates" button to the GitHub Actions tab. To do this, use the [example workflow](https://github.com/flathub/io.keet.Keet/blob/master/.github/workflows/update.yml), replacing the Flatpak YAML filename with yours and add the [flathub.json](https://github.com/flathub/io.keet.Keet/blob/master/flathub.json) file to your repository.
-
-### Snap <a name="snap"></a>
-
-Snap packages applications for Linux and distributes them through the Snap Store. This section covers preparing a Snap package, testing it locally and publishing releases to the Snap Store.
-
-Install the Snap tools:
-
-```sh
-$ snap install snapcraft --classic
-$ snap install lxd
-$ sudo usermod -a -G lxd $USER
-$ sudo lxd init --auto
-```
-
-In the project directory, [build](https://docs.pears.com/how-to/operate-an-app/build-and-package/build-desktop-distributables#linux) the app. This will create a `.snap` package in the `out/make` directory.
-
-Install the Snap:
-
-```sh
-$ snap install out/make/hellopear_1.0.0_arm64.snap --devmode
-```
-
-After making changes to the Snap configuration, rebuild the application and reinstall the generated Snap.
-
-Launch the application from your desktop environment or run it from the CLI:
-
-```sh
-$ hellopear
-```
-
-Uninstall using:
-
-```sh
-$ snap remove hellopear
-```
-
-If the builds take up too much memory, clean the build container:
-
-```sh
-$ cd out
-$ snapcraft clean
-```
-
-Refer to the [Electron Forge Snap Maker documentation](https://github.com/holepunchto/electron-forge-maker-snap) to configure the Snap.
-
-After confirming that the Snap works:
-
-- Create your developer account in <https://login.ubuntu.com/> and log in.
-- Log in from your terminal with `snapcraft login`.
-- Register your Snap using [the name](https://documentation.ubuntu.com/snapcraft/9.0/how-to/publishing/register-a-snap/#name-your-snap) with `snapcraft register <snap-name>` or `snapcraft register --private <snap-name>` for a private Snap.
-- Publish your Snap with `snapcraft upload --release=stable <my-snap>.snap`.
-- Check the release status with `snapcraft status <snap-name>`.
-
-Snapcraft will guide you with the next steps if release fails.
-
-Once the Snap has been released, it should be available on the Snap Store `https://snapcraft.io/<snap-name>`:
-
-```sh
-$ snap install <snap-name>
-$ <snap-name>
-```
-
-To automate Snap releases, first create this credentials file:
-
-```sh
-$ snapcraft export-login <credentials-filename>
-```
-
-Set the contents of the file as a secret in your automation pipeline and authenticate Snap with:
-
-```sh
-$ export SNAPCRAFT_STORE_CREDENTIALS=$(cat <credentials-filename>)
-```
-
-Upload a new Snap release to the desired channel (for example, `stable`):
-
-```sh
-$ snapcraft upload <snap-name>.snap --release stable
-```
-
-## Scripts <a name="scripts"></a>
-
-### `npm start` <a name="script-start"></a>
-
-Start app in development mode.
-
-```sh
-npm start
-```
-
-Uses: `electron-forge start -- --no-updates`
-
----
-
-### `npm run lint` <a name="script-lint"></a>
-
-Check formatting and linting.
-
-```sh
-npm run lint
-```
-
-Runs:
-
-- `prettier --check .`
-- `lunte`
-
----
-
-### `npm run format` <a name="script-format"></a>
-
-Auto-format and fix lint issues.
-
-```sh
-npm run format
-```
-
-Runs:
-
-- `prettier --write .`
-- `lunte --fix`
-
----
-
-### `npm run package` <a name="script-package"></a>
-
-Package app without creating distributables.
-
-```sh
-npm run package
-```
-
-Runs: `electron-forge package`
-
----
-
-### `npm run make` <a name="script-make-linux"></a>
-
-Create distributables.
-
-```sh
-npm run make
-```
-
-Runs: `electron-forge make`
-
----
-
-## Troubleshooting <a name="troubleshooting"></a>
-
-### App did not update <a name="app-did-not-update"></a>
-
-#### Was the version updated? <a name="check-version-updated"></a>
-
-See [2. Version](https://docs.pears.com/how-to/operate-an-app/manual-deployment/deployment#2-version)
-
-#### Is the upgrade link correct? <a name="check-upgrade-link"></a>
-
-[1. Set upgrade link](https://docs.pears.com/how-to/operate-an-app/manual-deployment/deployment#1-set-the-upgrade-link)
-
-#### Is the app seeded? <a name="check-app-seeded"></a>
-
-The upgrade link must be seeded:
-
-```sh
-pear seed <link>
-```
-
-#### Was the app seeded after opening the app? <a name="check-seeded-after-open"></a>
-
-Just wait about 15 minutes if there is no rush.
-
-Also add the key to a few always-on seeders. Then there is less dependence on subtleties and this issue won't occur.
-
-Explanation (advanced):
-
-- The client looks for peers who have the key when starting up, and will do another lookup roughly every 15 minutes
-- The server announces the key, so clients who look up the key will connect to the server
-
-With the following order of events, the client will not connect to the seeder until its second lookup
-
-- Seeder is offline, and nobody else is seeding
-- Client comes online, looks up the key and finds nobody
-- Seeder comes online and announces the key
-- After about 15 minutes, the client does another lookup, and now connects to the seeder
-
-#### Is the seeder unreachable? <a name="check-seeder-unreachable"></a>
-
-Add the key to a few always-on seeders. Then there is less dependence on the seeder being reachable.
-
-### Recovering from lost write-access <a name="lost-write-access"></a>
-
-Staged and provisioned drives are machine-bound. If data is lost, write access to those keys is lost.
-
-Multisig drives are not machine-bound.
-
-If a stage link is lost, just create a new link and stage to it - update the stage builds.
-
-If a provision key is lost, make a new one using production as the source:
-
-```sh
-pear provision <versioned-production-key> <target-key> <versioned-production-key>
-```
-
-Then provision to the new prerelease key with stage key as source.
-
-```sh
-pear provision <versioned-stage-key> <target-key> <versioned-production-key>
-```
-
-Then pass this new provision link to `pear multisig verify` and `pear multisig commit` commands.
-
-### `pear stage` is showing unexpected size increases <a name="stage-size-increases"></a>
-
-#### Is the `pear build` deployment folder inside the app folder? <a name="check-deployment-folder-inside-app"></a>
-
-If the deployment folder ends up in the build and then that ends up in the deployment folder the build inflates each time. When it comes to running `pear stage` it will show file sizes that are unexpectedly large.
-
-Avoid this by never putting the deployment folder into the application folder.
-
-The deployment folder output by `pear build` can be considered as a sort of multi-architecture container.
-Think about it as above, external to the project as a deployment artifact instead of inside the project.
-
-Never make deployment folders inside applications:
-
-```sh
-pear build ... --package ./my-app/package.json --target ./my-app/my-build # <-- DON'T DO THIS
-
-cd my-app && pear build ... --package ./package.json --target ./my-build # <-- DON'T DO THIS
-```
-
-Always make the deployment folder outside of the app-dir:
-
-```sh
-pear build ... --package ./my-app/package.json --target ./my-build # <-- do this
-```
-
-Or don't use target at all and always run pear build outside of the app folder:
-
-```sh
-pear build ... --package ./my-app/package.json # <-- do this
-```
-
-That will output a build folder per version e.g. `hello-pear-electron-v1.2.3` creating a deploy folder per deploy. This can be very useful for reviewing any deployment issues and for quickly rolling back to a prior version (i.e. stage -> provision -> multisig from an older build folder).
-
-### `pear multisig commit` errors with `INCOMPATIBLE_SOURCE_AND_TARGET` error
-
-Starting from the second commit, it is technically possible to corrupt the production build e.g. due to accidental interuption. So if a command ever errors with an `INCOMPATIBLE_SOURCE_AND_TARGET` error, never try to work around it. The only safe way to proceed is by creating a new source link using `pear provision`.
-
-```sh
-pear touch
-```
-
-```sh
-pear provision <source-verlink> <touched-link> <production-multisig-link>
-```
-
-Where source-verlink is the link used as the source of the original provisioned drive.
-
-Then commit with
-
-```sh
-pear multisig commit <touched-link> <request> ...responses
-```
-
-<!-- Reference Links -->
-
-[pear-runtime]: https://github.com/holepunchto/pear-runtime
-[electron]: https://www.electronjs.org/
-[bare]: https://github.com/holepunchto/bare
-[nodejs]: https://nodejs.org
-[pear-docs]: https://docs.pears.com
-[from-a-template]: https://docs.pears.com/p2p/getting-started/from-a-template/
-[hyperdrive]: https://github.com/holepunchto/hyperdrive
-[hypercore]: https://github.com/holepunchto/hypercore
-[hypercore-fork]: https://github.com/holepunchto/hypercore#corefork
-[hypercore-length]: https://github.com/holepunchto/hypercore#corelength
-[hypercore-key]: https://github.com/holepunchto/hypercore?tab=readme-ov-file#corekey
-[pear-link-format]: https://github.com/holepunchto/pear-link?tab=readme-ov-file#pear-link-format
-[corestore]: https://github.com/holepunchto/corestore
-[electron-forge-macos-signing]: https://www.electronforge.io/guides/code-signing/code-signing-macos#option-1-using-an-app-specific-password
-[apple-app-specific-password]: https://support.apple.com/en-us/102654
-[windows-sdk]: https://developer.microsoft.com/en-us/windows/downloads/windows-sdk/
-[powershell-install]: https://learn.microsoft.com/en-us/powershell/scripting/install/installing-powershell-on-windows
-[msix-signing-guide]: https://learn.microsoft.com/en-us/windows/msix/package/create-certificate-package-signing

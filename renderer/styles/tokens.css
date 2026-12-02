@@ -15,10 +15,10 @@
   --bad: #d04a3a;
   --bad-bg: #fbeae7;
   --carrot: #e8772e;
---carrot-dark: #b9531a;
---leaf: #3b9b4a;
---accent: #d9651f;
---accent-bg: #fdebdc;
+  --carrot-dark: #b9531a;
+  --leaf: #3b9b4a;
+  --accent: #d9651f;
+  --accent-bg: #fdebdc;
 
   --r-sm: 8px;
   --r-md: 12px;
@@ -29,7 +29,7 @@
   --s-5: 24px;
   --s-6: 32px;
 
-  --font: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font: system-ui, -apple-system, 'Segoe UI', sans-serif;
   --mono: ui-monospace, Consolas, monospace;
   --dur: 0.18s;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);

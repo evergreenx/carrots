@@ -5,7 +5,7 @@ const pushHandlers = new Map()
 let nextId = 1
 
 // Call this from the template's existing onWorkerIPC listener, with the decoded text.
-export function handleIncoming (text) {
+export function handleIncoming(text) {
   if (!text.startsWith('{')) return false
   const msg = JSON.parse(text)
   if (msg.id && pending.has(msg.id)) {
@@ -23,7 +23,7 @@ export function handleIncoming (text) {
 export const on = (type, cb) => pushHandlers.set(type, cb)
 export const off = (type) => pushHandlers.delete(type)
 
-export function request (type, payload, timeoutMs = 15000) {
+export function request(type, payload, timeoutMs = 15000) {
   return new Promise((resolve, reject) => {
     const id = nextId++
     const timer = setTimeout(() => {

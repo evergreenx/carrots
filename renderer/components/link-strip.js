@@ -2,7 +2,7 @@ import { logoMarkup } from './logo.js'
 
 const FAR_TEXT = { ok: '✓', bad: '!' }
 
-export function LinkStrip () {
+export function LinkStrip() {
   const el = document.createElement('div')
   el.className = 'strip'
   el.dataset.state = 'idle'
@@ -14,7 +14,7 @@ export function LinkStrip () {
 }
 
 // state: idle | working | ok | bad
-export function setLinkState (el, state) {
+export function setLinkState(el, state) {
   el.dataset.state = state
   el.querySelector('.strip__node--far').textContent = FAR_TEXT[state] ?? ''
 }

@@ -13,7 +13,7 @@ const ago = (at) => {
   return `${Math.round(mins / 1440)}d ago`
 }
 
-export function EntryRow (entry, { fresh }) {
+export function EntryRow(entry, { fresh }) {
   const { deviceName } = getState()
   const who = entry.from === deviceName ? 'This device' : entry.from
   const el = document.createElement('div')
